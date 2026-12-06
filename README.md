@@ -1,105 +1,70 @@
-# Fraud Detection with MLOps
+# SMS Fraud Detection (BigQuery → PostgreSQL → FastAPI)
 
-## 📌 Project Overview
-This project implements an **end-to-end fraud detection system** using **MLOps principles**, integrating data ingestion, preprocessing, model training, deployment, and monitoring.
+Klasifikasi SMS penipuan berbahasa Indonesia (fraud vs bukan fraud) dengan pipeline data sederhana: data mentah ditarik dari Google BigQuery, disimpan ke PostgreSQL, diproses dengan TF-IDF, dilatih dengan Random Forest, lalu disajikan lewat FastAPI dan Docker.
 
-## 🎯 Objectives
-- Build a fraud detection model using **Machine Learning**.
-- Automate data ingestion from **Google BigQuery**.
-- Store preprocessed data in **PostgreSQL**.
-- Deploy the model using **FastAPI** and containerize it with **Docker**.
+## Alur
 
-## 🛠 Tech Stack
-- **Python** (pandas, scikit-learn, FastAPI, SQLAlchemy)
-- **Google BigQuery** (Data Warehouse)
-- **PostgreSQL** (Database Storage)
-- **FastAPI** (Model Serving API)
-- **Docker** (Containerization)
-- **GitHub Actions** (CI/CD)
+1. **ETL** (`etl/etl_script.py`): query tabel SMS dari BigQuery, simpan ke PostgreSQL sebagai `transactions_mart`.
+2. **Preprocessing** (`preprocessing/preprocessing.py`): lowercase, hapus angka dan tanda baca, tokenisasi, stopword removal dan stemming (Sastrawi), lalu TF-IDF.
+3. **Training** (`modelling/modelling.py`): Random Forest, split 80/20, `classification_report`; model dan vectorizer disimpan sebagai `model.pkl` dan `tfidf_vectorizer.pkl`.
+4. **Serving** (`main.py`): endpoint `POST /predict` menerima teks dan mengembalikan `Fraud` / `Not Fraud`.
 
-## 🏗 Project Workflow
-1. **Data Ingestion** → Extract fraud-related transactions from **BigQuery**.
-2. **ETL Process** → Clean & preprocess data (handling missing values, feature extraction).
-3. **Model Training** → Train a **Random Forest** classifier on fraud data.
-4. **Model Deployment** → Serve predictions via **FastAPI**.
-5. **Containerization** → Deploy as a **Docker** container.
-6. **Monitoring & Scaling** → Track API performance and improve model as needed.
+## Data
 
-## 📂 Folder Structure
+`data/dataset_sms_spam_v2.csv`: 904 SMS berlabel (569 bukan fraud, 335 fraud). `data/transactions_mart_clean.csv` adalah hasil preprocessing.
+
+## Struktur
+
 ```
-Fraud-Detection-MLops/
-│── data/                # Raw dataset
-│── dataclean/           # Processed dataset
-│── model/               # Saved ML model & vectorizer
-│── preprocessing/       # Data preprocessing scripts
-│── modelling/           # Model training scripts
-│── etl/                 # ETL scripts (BigQuery & PostgreSQL)
-│── docker/              # Docker configurations
-│── main.py              # FastAPI backend
-│── Dockerfile           # Docker image setup
-│── requirements.txt     # Python dependencies
-│── README.md            # Project documentation
+├── etl/etl_script.py             # BigQuery → PostgreSQL
+├── preprocessing/preprocessing.py
+├── modelling/modelling.py        # training + simpan artefak
+├── main.py                       # FastAPI
+├── model.pkl, tfidf_vectorizer.pkl
+├── data/
+├── Dockerfile
+└── requirements.txt
 ```
 
-## 🚀 Getting Started
-### 1️⃣ Setup Environment
+## Menjalankan API
+
+Artefak model sudah ada di repo, jadi API bisa langsung jalan tanpa BigQuery/PostgreSQL:
+
 ```bash
-# Clone the repository
-git clone https://github.com/your-username/Fraud-Detection-MLops.git
-cd Fraud-Detection-MLops
-
-# Create virtual environment
-python -m venv venv
-source venv/bin/activate  # On Windows use: venv\Scripts\activate
-
-# Install dependencies
 pip install -r requirements.txt
-```
-
-### 2️⃣ Configure Google BigQuery & PostgreSQL
-Ensure you have:
-- **Google Cloud credentials** (`service_account.json`)
-- **PostgreSQL database** with a created schema
-
-Set up your environment variables:
-```bash
-export GOOGLE_APPLICATION_CREDENTIALS="path/to/service_account.json"
-export DATABASE_URL="postgresql://user:password@localhost:5432/fraud_db"
-```
-
-### 3️⃣ Run the ETL Pipeline
-```bash
-python etl/data_ingestion.py
-```
-
-### 4️⃣ Train & Save the Model
-```bash
-python modelling/train_model.py
-```
-
-### 5️⃣ Start FastAPI Server
-```bash
 uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-### 6️⃣ Run with Docker
-```bash
-# Build Docker image
-docker build -t fraud-detection .
+Atau dengan Docker:
 
-# Run container
-docker run -p 8000:8000 fraud-detection
+```bash
+docker build -t sms-fraud .
+docker run -p 8000:8000 sms-fraud
 ```
 
-## 📊 API Endpoints
-| Method | Endpoint         | Description                 |
-|--------|----------------|-----------------------------|
-| POST   | `/predict/`     | Predict fraud transaction  |
-| GET    | `/health/`      | Check API health           |
+Contoh request:
 
-## 📜 License
-This project is open-source under the **MIT License**.
+```bash
+curl -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Pelunasan kartu kredit disc 75%, hub WA 0812xxxx"}'
+```
 
----
-**Author:** [Naufal Faiz](https://github.com/nopal-fz)  
-🚀 Happy Coding!
+## Melatih ulang
+
+Butuh kredensial BigQuery dan PostgreSQL lokal. Sesuaikan path service account di `etl/etl_script.py` dan URL database di `preprocessing/` dan `modelling/`, lalu:
+
+```bash
+python etl/etl_script.py
+python modelling/modelling.py
+```
+
+## Keterbatasan
+
+- Endpoint `/predict` belum menjalankan cleaning yang sama dengan saat training (stopword + stemming), sehingga ada train/serving skew.
+- Kredensial database masih ditulis langsung di script; idealnya lewat environment variable.
+- Belum ada test, CI, dan monitoring.
+
+## License
+
+MIT
